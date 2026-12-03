@@ -131,12 +131,6 @@ fun LoginScreen(
             fontSize = 34.sp,
             color = Ink,
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Log in to keep track of your days.",
-            fontSize = 14.sp,
-            color = MutedText,
-        )
 
         Spacer(Modifier.height(28.dp))
         FieldLabel("EMAIL")
@@ -166,9 +160,7 @@ fun LoginScreen(
         )
 
         Spacer(Modifier.height(16.dp))
-        PasswordRequirementsCard(rules = state.passwordRules)
 
-        // Reserve a live region so screen readers announce errors as they appear.
         state.errorMessage?.let { message ->
             Spacer(Modifier.height(16.dp))
             Text(
@@ -272,77 +264,6 @@ private fun AuthTextField(
             disabledTextColor = MutedText,
         ),
     )
-}
-
-/** Live checklist: each row flips from an empty ring to a filled check as its rule is met. */
-@Composable
-private fun PasswordRequirementsCard(
-    rules: List<Pair<PasswordRule, Boolean>>,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Color.White)
-            .border(1.dp, Hairline, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = "Your password needs",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Ink,
-        )
-        rules.forEach { (rule, met) -> RequirementRow(label = rule.label, met = met) }
-    }
-}
-
-@Composable
-private fun RequirementRow(label: String, met: Boolean) {
-    val badgeColor by animateColorAsState(if (met) Teal else Color.Transparent, label = "badge")
-    val ringColor by animateColorAsState(if (met) Teal else Hairline, label = "ring")
-    val textColor by animateColorAsState(if (met) Ink else MutedText, label = "text")
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.semantics(mergeDescendants = true) {
-            stateDescription = if (met) "Met" else "Not met"
-        },
-    ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(badgeColor)
-                .border(1.5.dp, ringColor, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (met) {
-                Canvas(Modifier.size(12.dp)) {
-                    val stroke = size.minDimension * 0.18f
-                    drawLine(
-                        Color.White,
-                        Offset(size.width * 0.10f, size.height * 0.55f),
-                        Offset(size.width * 0.40f, size.height * 0.85f),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                        Color.White,
-                        Offset(size.width * 0.40f, size.height * 0.85f),
-                        Offset(size.width * 0.92f, size.height * 0.18f),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(text = label, fontSize = 14.sp, color = textColor, textAlign = TextAlign.Start)
-    }
 }
 
 @Composable

@@ -1,11 +1,4 @@
 package edu.virginia.cs4720.dijo.login
-
-/**
- * Helper file: pure Kotlin, no Android or Firebase imports, so it is trivially unit-testable.
- *
- * Each rule knows its own on-screen label and how to test a password. The screen simply loops
- * over [PasswordRule.entries], so adding or changing a rule needs no UI changes.
- */
 enum class PasswordRule(val label: String) {
     MIN_LENGTH("At least ${PasswordPolicy.MIN_LENGTH} characters") {
         override fun isSatisfiedBy(password: String) = password.length >= PasswordPolicy.MIN_LENGTH
@@ -17,7 +10,7 @@ enum class PasswordRule(val label: String) {
         override fun isSatisfiedBy(password: String) = password.any { it.isLowerCase() }
     },
     SPECIAL_CHAR("One special character") {
-        // Anything that is not a letter, digit, or whitespace (for example ! @ # $ % ?).
+        // anything that is not a letter, digit, or whitespace
         override fun isSatisfiedBy(password: String) =
             password.any { !it.isLetterOrDigit() && !it.isWhitespace() }
     };

@@ -34,7 +34,6 @@ data class LoginUiState(
         get() = !isLoading && EmailValidator.isValid(email) && PasswordPolicy.isValid(password)
 }
 
-/** One-shot events. The screen reacts to these; the ViewModel never knows what comes next. */
 sealed interface LoginEvent {
     data object NavigateToHome : LoginEvent
 }

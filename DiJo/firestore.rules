@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users can only read and write their own profile and daily entries
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Community encouragements
+    match /encouragements/{messageId} {
+      // Any authenticated user can read encouragements
+      allow read: if request.auth != null;
+
+      // Any authenticated user can create an encouragement provided authorUid matches their auth uid
+      allow create: if request.auth != null && request.resource.data.authorUid == request.auth.uid;
+
+      // Only the author who created the encouragement can update or delete it
+      allow update, delete: if request.auth != null && resource.data.authorUid == request.auth.uid;
+    }
+  }
+}

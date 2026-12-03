@@ -12,10 +12,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/**
- * Helper file: the only place that knows about Firebase Auth.
- * The ViewModel depends on the [AuthRepository] interface, so you can swap in a fake for tests.
- */
+
 enum class AuthError { INVALID_CREDENTIALS, EMAIL_IN_USE, WEAK_PASSWORD, NETWORK, UNKNOWN }
 
 sealed interface AuthResult {
@@ -57,7 +54,6 @@ class FirebaseAuthRepository(
 }
 
 private fun Exception.toAuthError(): AuthError = when (this) {
-    // Weak password is a subclass of invalid credentials, so it must be checked first.
     is FirebaseAuthWeakPasswordException -> AuthError.WEAK_PASSWORD
     is FirebaseAuthUserCollisionException -> AuthError.EMAIL_IN_USE
     is FirebaseAuthInvalidCredentialsException,
@@ -66,7 +62,6 @@ private fun Exception.toAuthError(): AuthError = when (this) {
     else -> AuthError.UNKNOWN
 }
 
-/** Bridges a Google Play services Task to a suspend function without extra dependencies. */
 private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
     addOnCompleteListener { task ->
         when {
