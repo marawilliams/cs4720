@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import edu.virginia.cs4720.dijo.data.models.Encouragement
 
 private val Cream = Color(0xFFF7F2E7)
@@ -29,12 +30,13 @@ private val MutedText = Color(0xFF6B705C)
 fun CommunityRoute(
     viewModel: CommunityViewModel
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     CommunityScreen(
         state = state,
         onTextChange = viewModel::onTextChange,
-        onSubmitClick = viewModel::submitEncouragement
+        onSubmitClick = viewModel::submitEncouragement,
+        onRetry = viewModel::refresh
     )
 }
 
@@ -42,13 +44,13 @@ fun CommunityRoute(
 fun CommunityScreen(
     state: CommunityUiState,
     onTextChange: (String) -> Unit,
-    onSubmitClick: () -> Unit
+    onSubmitClick: () -> Unit,
+    onRetry: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Cream)
-            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -119,10 +121,12 @@ fun CommunityScreen(
                         if (state.isSubmitting) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
-                            Text("→", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Post", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
+                Text("${state.newEncouragementText.length}/500 · Display name hidden, account ID stored", fontSize = 11.sp, color = MutedText)
+                if (state.posted) Text("Encouragement posted", color = ForestDark, fontSize = 12.sp)
                 if (state.error != null) {
                     Text(text = state.error!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 }
@@ -136,6 +140,12 @@ fun CommunityScreen(
             color = MutedText
         )
 
+        if (state.isLoading) CircularProgressIndicator(color = ForestDark)
+        state.feedError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = onRetry) { Text("Retry") }
+        }
+        if (!state.isLoading && state.feedError == null && state.encouragements.isEmpty()) Text("No encouragements yet. Be the first!", color = MutedText)
         // feed from others
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),

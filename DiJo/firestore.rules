@@ -1,21 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Users can only read and write their own profile and daily entries
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+    function validEntry(d, day) {
+      return d.keys().hasAll(['dateId','emotions','stress','sleepHours','steps','outsideMinutes','journalText','weather','createdAt','updatedAt'])
+        && d.keys().hasOnly(['dateId','emotions','stress','sleepHours','steps','outsideMinutes','journalText','weather','createdAt','updatedAt','manualSteps','manualOutsideTime','manualWeather'])
+        && d.dateId == day && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && d.emotions is list && d.emotions.size() <= 31
+        && d.stress is int && d.stress >= 1 && d.stress <= 10
+        && d.sleepHours is number && d.sleepHours >= 0 && d.sleepHours <= 24
+        && d.steps is int && d.steps >= 0 && d.steps <= 1000000
+        && d.outsideMinutes is int && d.outsideMinutes >= 0 && d.outsideMinutes <= 1440
+        && d.journalText is string && d.journalText.size() <= 20000
+        && d.weather is string && d.weather.size() <= 200
+        && d.createdAt is int && d.updatedAt is int
+        && d.get('manualSteps', false) is bool && d.get('manualOutsideTime', false) is bool && d.get('manualWeather', false) is bool;
     }
-
-    // Community encouragements
-    match /encouragements/{messageId} {
-      // Any authenticated user can read encouragements
-      allow read: if request.auth != null;
-
-      // Any authenticated user can create an encouragement provided authorUid matches their auth uid
-      allow create: if request.auth != null && request.resource.data.authorUid == request.auth.uid;
-
-      // Only the author who created the encouragement can update or delete it
-      allow update, delete: if request.auth != null && resource.data.authorUid == request.auth.uid;
+    match /users/{uid}/dailyEntries/{day} {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid) && validEntry(request.resource.data, day);
+    }
+    match /encouragements/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['messageId','text','authorUid','authorName','createdAt'])
+        && request.resource.data.keys().hasOnly(['messageId','text','authorUid','authorName','createdAt'])
+        && request.resource.data.messageId == id
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName == 'Anonymous'
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+        && request.resource.data.createdAt is int;
+      allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+      allow update: if false;
     }
   }
 }

@@ -14,8 +14,11 @@ class EncouragementRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) {
+    private val ownerUid = auth.currentUser?.uid
+
     suspend fun submitEncouragement(text: String, authorName: String = "Anonymous"): Result<Unit> = runCatching {
-        val uid = auth.currentUser?.uid ?: throw IllegalStateException("User not authenticated")
+        val uid = ownerUid?.takeIf { it == auth.currentUser?.uid } ?: throw IllegalStateException("User not authenticated")
+        require(text.isNotBlank() && text.length <= 500)
         val messageId = UUID.randomUUID().toString()
         val encouragement = Encouragement(
             messageId = messageId,
@@ -27,6 +30,7 @@ class EncouragementRepository(
         firestore.collection("encouragements").document(messageId)
             .set(encouragement)
             .await()
+        Unit
     }
 
     fun getEncouragementsFlow(): Flow<List<Encouragement>> = callbackFlow {
@@ -35,7 +39,7 @@ class EncouragementRepository(
             .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    trySend(emptyList())
+                    close(error)
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Encouragement::class.java) } ?: emptyList()

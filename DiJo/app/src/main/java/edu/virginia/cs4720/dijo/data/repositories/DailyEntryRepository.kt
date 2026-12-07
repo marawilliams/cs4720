@@ -15,32 +15,47 @@ class DailyEntryRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) {
-    private val currentUid: String?
-        get() = auth.currentUser?.uid
+    private val ownerUid: String? = auth.currentUser?.uid
 
-    suspend fun saveEntry(entry: DailyEntry): Result<Unit> = runCatching {
+    private val currentUid: String?
+        get() = ownerUid?.takeIf {
+            auth.currentUser?.uid == it
+        }
+
+    suspend fun saveEntry(entry: DailyEntry, expectedUpdatedAt: Long? = null): Result<Unit> = runCatching {
         val uid = currentUid ?: throw IllegalStateException("User not authenticated")
         val dateId = entry.dateId.ifBlank {
             SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
         }
         val entryToSave = entry.copy(
             dateId = dateId,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = entry.updatedAt
         )
-        firestore.collection("users").document(uid)
-            .collection("dailyEntries").document(dateId)
-            .set(entryToSave)
-            .await()
+        val ref = firestore.collection("users").document(uid).collection("dailyEntries").document(dateId)
+        firestore.runTransaction { transaction ->
+            val current = transaction.get(ref)
+            if ((current.exists() && current.getLong("updatedAt") != expectedUpdatedAt) || (!current.exists() && expectedUpdatedAt != null)) {
+                throw IllegalStateException("Entry changed on another device. Your local draft is retained.")
+            }
+            transaction.set(ref, entryToSave)
+            Unit
+        }.await()
     }
 
-    suspend fun getEntry(dateId: String): DailyEntry? = runCatching {
-        val uid = currentUid ?: return@runCatching null
-        val snapshot = firestore.collection("users").document(uid)
-            .collection("dailyEntries").document(dateId)
+    suspend fun getEntry(dateId: String): DailyEntry? {
+        val uid = currentUid
+            ?: throw IllegalStateException("User not autheticated")
+
+        val snapshot = firestore
+            .collection("users")
+            .document(uid)
+            .collection("dailyEntries")
+            .document(dateId)
             .get()
             .await()
-        snapshot.toObject(DailyEntry::class.java)
-    }.getOrNull()
+
+        return snapshot.toObject(DailyEntry::class.java)
+    }
 
     suspend fun getAllEntries(): List<DailyEntry> = runCatching {
         val uid = currentUid ?: return@runCatching emptyList()
@@ -51,25 +66,50 @@ class DailyEntryRepository(
         snapshot.documents.mapNotNull { it.toObject(DailyEntry::class.java) }
     }.getOrElse { emptyList() }
 
-    fun getEntriesFlow(): Flow<List<DailyEntry>> = callbackFlow {
-        val uid = currentUid
-        if (uid == null) {
-            trySend(emptyList())
-            close()
-            return@callbackFlow
-        }
+    fun getEntriesFlow(): Flow<List<DailyEntry>> =
+        callbackFlow {
 
-        val listener = firestore.collection("users").document(uid)
-            .collection("dailyEntries")
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    trySend(emptyList())
-                    return@addSnapshotListener
-                }
-                val entries = snapshot?.documents?.mapNotNull { it.toObject(DailyEntry::class.java) } ?: emptyList()
-                trySend(entries)
+            val uid = currentUid
+
+            if (uid == null) {
+                close(
+                    IllegalStateException(
+                        "User not authenticated"
+                    )
+                )
+                return@callbackFlow
             }
 
-        awaitClose { listener.remove() }
-    }
+            val listener = firestore
+                .collection("users")
+                .document(uid)
+                .collection("dailyEntries")
+                .addSnapshotListener { snapshot, error ->
+
+                    if (error != null) {
+                        close(error)
+                        return@addSnapshotListener
+                    }
+
+                    if (snapshot == null) {
+                        close(
+                            IllegalStateException(
+                                "Unable to retrieve journal entries"
+                            )
+                        )
+                        return@addSnapshotListener
+                    }
+
+                    val entries = snapshot.documents
+                        .mapNotNull {
+                            it.toObject(DailyEntry::class.java)
+                        }
+
+                    trySend(entries)
+                }
+
+            awaitClose {
+                listener.remove()
+            }
+        }
 }

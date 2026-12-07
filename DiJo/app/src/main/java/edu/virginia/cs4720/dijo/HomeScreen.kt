@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.firebase.auth.FirebaseAuth
 import edu.virginia.cs4720.dijo.data.models.DailyEntry
 import edu.virginia.cs4720.dijo.data.repositories.HomeBaseManager
@@ -69,9 +70,57 @@ private fun stressTextColor(stress: Int): Color {
 @Composable
 fun HomeRoute(
     viewModel: HomeViewModel,
-    onNavigateToLog: () -> Unit
+    onNavigateToLog: () -> Unit,
+    onSignOut: () -> Unit
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    if (state.isLoading && state.entriesMap.isEmpty()) {
+
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(
+                color = ForestDark
+            )
+        }
+
+        return
+    }
+
+    if (state.error != null) {
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
+
+                verticalArrangement =
+                    Arrangement.spacedBy(12.dp)
+            ) {
+
+                Text(
+                    text = state.error!!,
+                    color = MaterialTheme.colorScheme.error
+                )
+
+                Button(
+                    onClick = viewModel::refresh
+                ) {
+                    Text("Retry")
+                }
+            }
+        }
+
+        return
+    }
 
     HomeScreen(
         state = state,
@@ -79,7 +128,8 @@ fun HomeRoute(
         onNextMonth = viewModel::onNextMonth,
         onDateClick = viewModel::selectDate,
         onDismissDetail = viewModel::dismissDetail,
-        onNavigateToLog = onNavigateToLog
+        onNavigateToLog = onNavigateToLog,
+        onSignOut = onSignOut
     )
 }
 
@@ -90,63 +140,18 @@ fun HomeScreen(
     onNextMonth: () -> Unit,
     onDateClick: (String) -> Unit,
     onDismissDetail: () -> Unit,
-    onNavigateToLog: () -> Unit
+    onNavigateToLog: () -> Unit,
+    onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val app = remember { context.applicationContext as Application }
 
     val dateFormat = remember { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()) }
     val currentDateStr = remember { dateFormat.format(Date()) }
-
-    // Starts live tracking (idempotent) and sets a home base once if none exists.
-    @RequiresApi(Build.VERSION_CODES.O)
-    fun startTracking() {
-        LiveSensorManager.init(app)
-        val hasFine = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasFine && !HomeBaseManager.isHomeSet(context)) {
-            scope.launch {
-                val loc = LocationTracker.getCurrentLocation(context)
-                if (loc != null) {
-                    HomeBaseManager.saveHomeBase(context, loc.latitude, loc.longitude)
-                }
-            }
-        }
-    }
-
-    val permissionsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        // The user has answered the prompt, so it is now safe to start the sensors.
-        startTracking()
-    }
-
-    // Ask only for what is missing; never re-prompt when everything is granted.
-    LaunchedEffect(Unit) {
-        val needed = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            needed.add(Manifest.permission.ACTIVITY_RECOGNITION)
-        }
-        val missing = needed.filter {
-            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) {
-            startTracking()
-        } else {
-            permissionsLauncher.launch(missing.toTypedArray())
-        }
-    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Cream)
-            .systemBarsPadding()
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -163,14 +168,7 @@ fun HomeScreen(
             )
 
             Surface(
-                onClick = {
-                    FirebaseAuth.getInstance().signOut()
-                    val intent = Intent(context, LoginActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    }
-                    context.startActivity(intent)
-                    if (context is android.app.Activity) context.finish()
-                },
+                onClick = onSignOut,
                 shape = RoundedCornerShape(20.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, Hairline)
@@ -227,16 +225,16 @@ fun TodaysSummaryCard(
     entriesMap: Map<String, DailyEntry>,
     onNavigateToLog: () -> Unit
 ) {
-    val todayId = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+    val todayId = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     val entry = entriesMap[todayId]
 
     // Steps and outside time always come from the live sensors for today.
-    val liveSteps by LiveSensorManager.steps.collectAsState()
-    val liveOutside by LiveSensorManager.outsideMinutes.collectAsState()
+    val liveSteps by LiveSensorManager.steps.collectAsStateWithLifecycle()
+    val liveOutside by LiveSensorManager.outsideMinutes.collectAsStateWithLifecycle()
 
-    val stressText = entry?.let { "${it.stress} / 10" } ?: "—"
     val sleepText = entry?.let { "%.1f".format(it.sleepHours) } ?: "—"
     val weatherText = entry?.weather.orEmpty()
+    val emotions = entry?.emotions ?: emptyList()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -279,30 +277,85 @@ fun TodaysSummaryCard(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricBox(label = "Steps", value = "$liveSteps", unit = "steps", modifier = Modifier.weight(1f))
-                MetricBox(label = "Outside Time", value = "$liveOutside", unit = "mins", modifier = Modifier.weight(1f))
+                MetricBox(label = "Tracked Steps", value = "$liveSteps", unit = "steps", modifier = Modifier.weight(1f))
+                MetricBox(label = "Tracked Away Time", value = "$liveOutside", unit = "mins", modifier = Modifier.weight(1f))
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricBox(label = "Stress", value = stressText, unit = "rating", modifier = Modifier.weight(1f))
-                MetricBox(label = "Sleep", value = sleepText, unit = "hrs", modifier = Modifier.weight(1f))
-            }
-
-            Button(
-                onClick = onNavigateToLog,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ForestDark, contentColor = Color.White)
+            // Emotions logged in today's journal entry
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Emotions Today
+                Column(
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .background(Color(0xFFF9F6F0), RoundedCornerShape(16.dp))
+                        .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("View Today's Log", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(
+                        text = "Emotions Today",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MutedText
+                    )
+
+                    if (emotions.isNotEmpty()) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            emotions.forEach { emotion ->
+
+                                // Find which category this emotion belongs to
+                                val category = defaultEmotionCategories.find {
+                                    emotion in it.emotions
+                                }
+
+                                // Use that category's color
+                                val emotionColor = category?.paleBackgroundColor ?: Color(0xFFE7ECD5)
+
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = emotionColor
+                                ) {
+                                    Text(
+                                        text = emotion,
+                                        modifier = Modifier.padding(
+                                            horizontal = 10.dp,
+                                            vertical = 6.dp
+                                        ),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = ForestDark
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "No emotions logged yet",
+                            fontSize = 13.sp,
+                            color = MutedText
+                        )
+                    }
                 }
+
+                // Sleep
+                MetricBox(
+                    label = "Sleep",
+                    value = sleepText,
+                    unit = "hrs",
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
+
 
 @Composable
 fun MetricBox(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
@@ -340,7 +393,7 @@ fun CalendarSection(
     }
 
     val todayCalendar = remember { Calendar.getInstance() }
-    val todayDateId = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+    val todayDateId = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     val isCurrentMonth = currentCalendar.get(Calendar.YEAR) == todayCalendar.get(Calendar.YEAR) &&
             currentCalendar.get(Calendar.MONTH) == todayCalendar.get(Calendar.MONTH)

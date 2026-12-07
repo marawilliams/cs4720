@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import edu.virginia.cs4720.dijo.login.LoginActivity
 import edu.virginia.cs4720.dijo.ui.theme.DiJoTheme
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.viewmodel.compose.viewModel
+import edu.virginia.cs4720.dijo.data.repositories.LiveSensorManager
 
 enum class DiJoTab(val label: String) {
     HOME("Home"),
@@ -46,6 +49,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MainScreenContainer(
                 onSignOut = {
+                    LiveSensorManager.stop()
                     FirebaseAuth.getInstance().signOut()
                     val intent = Intent(this, LoginActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -55,6 +59,23 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+
+        if (
+            FirebaseAuth.getInstance().currentUser != null
+        ) {
+            LiveSensorManager.init(application)
+        }
+    }
+
+    override fun onStop() {
+
+        LiveSensorManager.pause()
+
+        super.onStop()
     }
 }
 
@@ -67,13 +88,11 @@ fun MainScreenContainer(onSignOut: () -> Unit) {
 
 @Composable
 fun MainScreenContent(onSignOut: () -> Unit) {
-    var selectedTab by remember { mutableStateOf(DiJoTab.HOME) }
-    val context = LocalContext.current
-    val application = context.applicationContext as android.app.Application
+    var selectedTab by rememberSaveable { mutableStateOf(DiJoTab.HOME) }
 
-    val homeViewModel = remember { HomeViewModel(application) }
-    val logViewModel = remember { LogViewModel(application) }
-    val communityViewModel = remember { CommunityViewModel() }
+    val homeViewModel: HomeViewModel = viewModel()
+    val logViewModel: LogViewModel = viewModel()
+    val communityViewModel: CommunityViewModel = viewModel()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -88,9 +107,6 @@ fun MainScreenContent(onSignOut: () -> Unit) {
                         selected = selected,
                         onClick = {
                             selectedTab = tab
-                            if (tab == DiJoTab.HOME) {
-                                homeViewModel.refresh()
-                            }
                         },
                         icon = {
                             Text(
@@ -116,7 +132,8 @@ fun MainScreenContent(onSignOut: () -> Unit) {
             when (selectedTab) {
                 DiJoTab.HOME -> HomeRoute(
                     viewModel = homeViewModel,
-                    onNavigateToLog = { selectedTab = DiJoTab.LOG }
+                    onNavigateToLog = { selectedTab = DiJoTab.LOG },
+                    onSignOut = onSignOut
                 )
                 DiJoTab.LOG -> LogRoute(
                     viewModel = logViewModel
