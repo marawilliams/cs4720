@@ -125,7 +125,7 @@ fun CommunityScreen(
                         }
                     }
                 }
-                Text("${state.newEncouragementText.length}/500 · Display name hidden, account ID stored", fontSize = 11.sp, color = MutedText)
+                Text("${state.newEncouragementText.length}/500 · Display name hidden", fontSize = 11.sp, color = MutedText)
                 if (state.posted) Text("Encouragement posted", color = ForestDark, fontSize = 12.sp)
                 if (state.error != null) {
                     Text(text = state.error!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
