@@ -159,6 +159,7 @@ fun LogScreen(
     ) { permissions ->
         val fineLocationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         if (fineLocationGranted) {
+            SensorTrackingService.start(context)
             updateHomeLocation()
         } else {
             homeError = "Precise location is needed for tracking. Manual entry is available."
@@ -187,7 +188,10 @@ fun LogScreen(
     val weatherPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) onRefreshWeather()
+        if (granted) {
+            SensorTrackingService.start(context)
+            onRefreshWeather()
+        }
     }
     val requestWeather: () -> Unit = {
         if (LocationTracker.hasLocationPermission(context)) onRefreshWeather()
@@ -222,59 +226,6 @@ fun LogScreen(
             color = Ink
         )
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            border = BorderStroke(1.dp, Hairline)
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("TODAY'S WEATHER", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MutedText)
-                if (state.manualWeather || (state.weather.isBlank() && !state.weatherLoading)) {
-                    OutlinedTextField(
-                        value = state.weather,
-                        onValueChange = onWeatherChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.weatherLoading,
-                        placeholder = { Text("e.g. Sunny, 58°F") },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ForestDark,
-                            unfocusedBorderColor = Hairline,
-                            focusedContainerColor = Cream,
-                            unfocusedContainerColor = Cream
-                        ),
-                        singleLine = true
-                    )
-                    Text("Manual entry", fontSize = 12.sp, color = MutedText)
-                } else if (state.weather.isNotBlank()) {
-                    Text(state.weather, fontSize = 22.sp, fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold, color = Ink)
-                    Text("Saved local weather", fontSize = 12.sp, color = MutedText)
-                }
-                if (state.weatherLoading) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = ForestDark, strokeWidth = 2.dp)
-                        Text("Retrieving local weather…", fontSize = 12.sp, color = MutedText)
-                    }
-                }
-                state.weatherError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
-                OutlinedButton(onClick = requestWeather, enabled = !state.weatherLoading,
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, Hairline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ForestDark)) {
-                    Text(if (!LocationTracker.hasLocationPermission(context)) "Enable local weather"
-                    else if (state.manualWeather || state.weather.isBlank()) "Use local weather instead"
-                    else "Refresh weather")
-                }
-                if (!state.manualWeather && state.weather.isNotBlank()) {
-                    TextButton(onClick = onEditWeather, colors = ButtonDefaults.textButtonColors(contentColor = ForestDark)) {
-                        Text("Edit manually")
-                    }
-                }
-            }
-        }
 
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -325,6 +276,60 @@ fun LogScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = BorderStroke(1.dp, Hairline)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("TODAY'S WEATHER", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MutedText)
+                if (state.manualWeather || (state.weather.isBlank() && !state.weatherLoading)) {
+                    OutlinedTextField(
+                        value = state.weather,
+                        onValueChange = onWeatherChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.weatherLoading,
+                        placeholder = { Text("e.g. Sunny, 58°F") },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ForestDark,
+                            unfocusedBorderColor = Hairline,
+                            focusedContainerColor = Cream,
+                            unfocusedContainerColor = Cream
+                        ),
+                        singleLine = true
+                    )
+                    Text("Manual entry", fontSize = 12.sp, color = MutedText)
+                } else if (state.weather.isNotBlank()) {
+                    Text(state.weather, fontSize = 22.sp, fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Saved local weather", fontSize = 12.sp, color = MutedText)
+                }
+                if (state.weatherLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = ForestDark, strokeWidth = 2.dp)
+                        Text("Retrieving local weather…", fontSize = 12.sp, color = MutedText)
+                    }
+                }
+                state.weatherError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(onClick = requestWeather, enabled = !state.weatherLoading,
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Hairline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ForestDark)) {
+                    Text(if (!LocationTracker.hasLocationPermission(context)) "Enable local weather"
+                    else if (state.manualWeather || state.weather.isBlank()) "Use local weather instead"
+                    else "Refresh weather")
+                }
+                if (!state.manualWeather && state.weather.isNotBlank()) {
+                    TextButton(onClick = onEditWeather, colors = ButtonDefaults.textButtonColors(contentColor = ForestDark)) {
+                        Text("Edit manually")
                     }
                 }
             }
@@ -511,6 +516,7 @@ fun LogScreen(
                         ) == PackageManager.PERMISSION_GRANTED
 
                         if (hasPermission) {
+                            SensorTrackingService.start(context)
                             updateHomeLocation()
                         } else {
                             permissionsLauncher.launch(

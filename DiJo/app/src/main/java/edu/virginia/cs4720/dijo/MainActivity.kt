@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,6 +21,11 @@ import edu.virginia.cs4720.dijo.ui.theme.DiJoTheme
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.virginia.cs4720.dijo.data.repositories.LiveSensorManager
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 enum class DiJoTab(val label: String) {
     HOME("Home"),
@@ -33,8 +37,32 @@ private val Ink = Color(0xFF2A2931)
 private val ForestDark = Color(0xFF3B4A3F)
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) {
+            // Tracking does not depend on notification permission.
+        }
+
+    private fun requestNotificationPermission() {
+
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+
+            notificationPermissionLauncher.launch(
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestNotificationPermission()
 
         if (FirebaseAuth.getInstance().currentUser == null) {
             val intent = Intent(this, LoginActivity::class.java).apply {
@@ -49,7 +77,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MainScreenContainer(
                 onSignOut = {
-                    LiveSensorManager.stop()
+                    SensorTrackingService.stop(this)
                     FirebaseAuth.getInstance().signOut()
                     val intent = Intent(this, LoginActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -67,16 +95,10 @@ class MainActivity : ComponentActivity() {
         if (
             FirebaseAuth.getInstance().currentUser != null
         ) {
-            LiveSensorManager.init(application)
+            SensorTrackingService.start(this)
         }
     }
 
-    override fun onStop() {
-
-        LiveSensorManager.pause()
-
-        super.onStop()
-    }
 }
 
 @Composable

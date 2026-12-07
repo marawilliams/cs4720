@@ -373,7 +373,7 @@ class LogViewModel @JvmOverloads constructor(
     }
 
     fun startStepCounter(context: Context) {
-        LiveSensorManager.restartStepTracking()
+        SensorTrackingService.start(context)
     }
 
     fun useAutomaticSteps() {
